@@ -29,23 +29,28 @@ type PendingTask struct {
 	Code     string `json:"code"`
 }
 
+// 按项目名存储任务队列，每个项目独立 -- Ian
 var (
-	pendingTasks []PendingTask
-	taskMu       sync.Mutex
+	pendingTaskMap map[string][]PendingTask
+	taskMu         sync.Mutex
 )
 
-// 添加待推送任务 -- Ian
-func addPendingTasks(tasks []PendingTask) {
-	taskMu.Lock()
-	defer taskMu.Unlock()
-	pendingTasks = append(pendingTasks, tasks...)
+func init() {
+	pendingTaskMap = make(map[string][]PendingTask)
 }
 
-// 清空待推送任务 -- Ian
-func clearPendingTasks() {
+// 添加待推送任务到指定项目 -- Ian
+func addPendingTasks(projectName string, tasks []PendingTask) {
 	taskMu.Lock()
 	defer taskMu.Unlock()
-	pendingTasks = nil
+	pendingTaskMap[projectName] = append(pendingTaskMap[projectName], tasks...)
+}
+
+// 清空指定项目的待推送任务 -- Ian
+func clearPendingTasks(projectName string) {
+	taskMu.Lock()
+	defer taskMu.Unlock()
+	delete(pendingTaskMap, projectName)
 }
 
 // 统一的 JSON 响应helper -- Ian
@@ -127,10 +132,12 @@ func importSheet(project Project, sheet SheetConfig) ([]PendingTask, error) {
 func startPluginServer(port int) {
 	mux := http.NewServeMux()
 
-	// 插件轮询接口 -- Ian
+	// 插件轮询接口，按项目名过滤 -- Ian
 	mux.HandleFunc("/poll", func(w http.ResponseWriter, r *http.Request) {
+		project := r.URL.Query().Get("project")
+
 		taskMu.Lock()
-		tasks := pendingTasks
+		tasks := pendingTaskMap[project]
 		taskMu.Unlock()
 
 		if len(tasks) == 0 {
@@ -144,9 +151,10 @@ func startPluginServer(port int) {
 		})
 	})
 
-	// 插件确认写入完成，记录结果 -- Ian
+	// 插件确认写入完成，按项目清空任务 -- Ian
 	mux.HandleFunc("/ack", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
+			Project string   `json:"project"`
 			Success int      `json:"success"`
 			Fail    int      `json:"fail"`
 			Errors  []string `json:"errors"`
@@ -162,7 +170,7 @@ func startPluginServer(port int) {
 		}
 		resultMu.Unlock()
 
-		clearPendingTasks()
+		clearPendingTasks(body.Project)
 		writeJSON(w, map[string]any{"ok": true})
 	})
 
@@ -427,8 +435,8 @@ func startUIServer(port int) {
 			return
 		}
 
-		clearPendingTasks()
-		addPendingTasks(tasks)
+		clearPendingTasks(body.Project)
+		addPendingTasks(body.Project, tasks)
 		writeJSON(w, map[string]any{"ok": true})
 	})
 
@@ -470,8 +478,8 @@ func startUIServer(port int) {
 		}
 
 		if len(allTasks) > 0 {
-			clearPendingTasks()
-			addPendingTasks(allTasks)
+			clearPendingTasks(body.Project)
+			addPendingTasks(body.Project, allTasks)
 		}
 
 		writeJSON(w, map[string]any{

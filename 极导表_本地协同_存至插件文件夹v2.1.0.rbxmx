@@ -116,10 +116,81 @@ local portSaveCorner = Instance.new("UICorner")
 portSaveCorner.CornerRadius = UDim.new(0, 4)
 portSaveCorner.Parent = portSaveBtn
 
+-- 项目名称配置区 -- Ian
+local projFrame = Instance.new("Frame")
+projFrame.Size = UDim2.new(1, 0, 0, 80)
+projFrame.Position = UDim2.new(0, 0, 0, 76)
+projFrame.BackgroundColor3 = settings().Studio.Theme:GetColor(Enum.StudioStyleGuideColor.Titlebar)
+projFrame.BorderSizePixel = 0
+projFrame.Parent = frame
+
+local projLabel = Instance.new("TextLabel")
+projLabel.Size = UDim2.new(0, 80, 0, 30)
+projLabel.Position = UDim2.new(0, 0, 0, 7)
+projLabel.BackgroundTransparency = 1
+projLabel.Text = "  项目名称:"
+projLabel.TextColor3 = settings().Studio.Theme:GetColor(Enum.StudioStyleGuideColor.MainText)
+projLabel.TextSize = 18
+projLabel.Font = Enum.Font.SourceSans
+projLabel.TextXAlignment = Enum.TextXAlignment.Left
+projLabel.Parent = projFrame
+
+local projInput = Instance.new("TextBox")
+projInput.Size = UDim2.new(0, 100, 0, 30)
+projInput.Position = UDim2.new(0, 82, 0, 7)
+projInput.BackgroundColor3 = settings().Studio.Theme:GetColor(Enum.StudioStyleGuideColor.InputFieldBackground)
+projInput.BorderSizePixel = 0
+projInput.Text = ""
+projInput.PlaceholderText = "与网页端一致"
+projInput.TextColor3 = settings().Studio.Theme:GetColor(Enum.StudioStyleGuideColor.MainText)
+projInput.TextSize = 18
+projInput.Font = Enum.Font.SourceSans
+projInput.ClearTextOnFocus = false
+projInput.Parent = projFrame
+
+-- 保存项目名按钮 -- Ian
+local projSaveBtn = Instance.new("TextButton")
+projSaveBtn.Size = UDim2.new(0, 80, 0, 30)
+projSaveBtn.Position = UDim2.new(0, 190, 0, 7)
+projSaveBtn.BackgroundColor3 = settings().Studio.Theme:GetColor(Enum.StudioStyleGuideColor.DialogMainButton)
+projSaveBtn.TextColor3 = settings().Studio.Theme:GetColor(Enum.StudioStyleGuideColor.DialogMainButtonText)
+projSaveBtn.Text = "保存"
+projSaveBtn.TextSize = 14
+projSaveBtn.Font = Enum.Font.SourceSansSemibold
+projSaveBtn.BorderSizePixel = 0
+projSaveBtn.Parent = projFrame
+
+local projSaveCorner = Instance.new("UICorner")
+projSaveCorner.CornerRadius = UDim.new(0, 4)
+projSaveCorner.Parent = projSaveBtn
+
+-- 清除所有按钮 -- Ian
+local projClearBtn = Instance.new("TextButton")
+projClearBtn.Size = UDim2.new(0, 188, 0, 26)
+projClearBtn.Position = UDim2.new(0, 82, 0, 44)
+projClearBtn.BackgroundColor3 = Color3.fromRGB(60, 30, 30)
+projClearBtn.TextColor3 = Color3.fromRGB(200, 100, 100)
+projClearBtn.Text = "清除所有已保存的项目名称"
+projClearBtn.TextSize = 12
+projClearBtn.Font = Enum.Font.SourceSans
+projClearBtn.BorderSizePixel = 0
+projClearBtn.Parent = projFrame
+
+local projClearCorner = Instance.new("UICorner")
+projClearCorner.CornerRadius = UDim.new(0, 4)
+projClearCorner.Parent = projClearBtn
+
+-- 启动时加载已保���的项目名称 -- Ian
+local activeProjectName = ""
+local savedProject = plugin:GetSetting("RoEzConfig_ProjectName")
+if savedProject and savedProject ~= "" then
+    projInput.Text = savedProject
+    activeProjectName = savedProject
+end
 
 local logScroll = Instance.new("ScrollingFrame")
-logScroll.Size = UDim2.new(1, 0, 1, -68)
-logScroll.Position = UDim2.new(0, 0, 0, 68)
+logScroll.Size = UDim2.new(1, 0, 1, -148)
+logScroll.Position = UDim2.new(0, 0, 0, 148)
 logScroll.BackgroundColor3 = settings().Studio.Theme:GetColor(Enum.StudioStyleGuideColor.MainBackground)
 logScroll.BorderSizePixel = 0
 logScroll.ScrollBarThickness = 4
@@ -173,22 +244,41 @@ portSaveBtn.MouseButton1Click:Connect(function()
     log("端口已保存为 " .. portInput.Text .. "，变更需要重启 Studio 后生效")
 end)
 
+-- 点击保存项目名称 -- Ian
+projSaveBtn.MouseButton1Click:Connect(function()
+    activeProjectName = projInput.Text
+    plugin:SetSetting("RoEzConfig_ProjectName", activeProjectName)
+    log("项目名称已保��为「" .. activeProjectName .. "」，轮询将只接收该项目的推送")
+end)
+
+-- 点击清除所有已保存的项目名称 -- Ian
+projClearBtn.MouseButton1Click:Connect(function()
+    activeProjectName = ""
+    plugin:SetSetting("RoEzConfig_ProjectName", nil)
+    projInput.Text = ""
+    log("已清除所有已保存的项目名称配置")
+end)
+
 -- ========================================
 -- 轮询逻辑
 -- ========================================
 local HttpService = game:GetService("HttpService")
 
 log("极导表已启动，正在监听本地工具...")
+log("提示：请填写项目名称，需与网页端的项目页签名一致")
 log(string.format("轮询地址：%s", "http://localhost:" .. (tonumber(portInput.Text) or 11451) .. "/poll"))
 
 task.spawn(function()
     while true do
         task.wait(POLL_INTERVAL)
 
-        -- 请求轮询接口 -- Ian
+        -- 请求轮询接口，带上项目名称参数 -- Ian
+        local port = tonumber(portInput.Text) or 11451
+        local pollUrl = "http://localhost:" .. port .. "/poll?project=" .. HttpService:UrlEncode(activeProjectName)
+
         local ok, response = pcall(function()
             return HttpService:RequestAsync({
-                Url = "http://localhost:" .. (tonumber(portInput.Text) or 11451) .. "/poll",
+                Url = pollUrl,
                 Method = "GET",
             })
         end)
@@ -226,13 +316,14 @@ task.spawn(function()
 
         log(string.format("完成：成功 %d，失败 %d", successCount, failCount))
 
-        -- 通知本地工具已完成，携带写入结果 -- Ian
+        -- 通知本地工具已完成，携带写入结果和项目名 -- Ian
         pcall(function()
             HttpService:RequestAsync({
-                Url = "http://localhost:" .. (tonumber(portInput.Text) or 11451) .. "/ack",
+                Url = "http://localhost:" .. port .. "/ack",
                 Method = "POST",
                 Headers = { ["Content-Type"] = "application/json" },
                 Body = HttpService:JSONEncode({
+                    project = activeProjectName,
                     success = successCount,
                     fail = failCount,
                     errors = {},
