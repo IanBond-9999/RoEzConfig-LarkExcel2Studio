@@ -5,9 +5,23 @@ import (
 	"fmt"
 	"os/exec"
 	"runtime"
+	"syscall"
 
 	"github.com/getlantern/systray"
 )
+
+// 隐藏控制台黑框（仅 Windows 生效） -- Ian
+func hideConsole() {
+	kernel32 := syscall.NewLazyDLL("kernel32.dll")
+	user32 := syscall.NewLazyDLL("user32.dll")
+	getConsoleWindow := kernel32.NewProc("GetConsoleWindow")
+	showWindow := user32.NewProc("ShowWindow")
+	hwnd, _, _ := getConsoleWindow.Call()
+	if hwnd != 0 {
+		const SW_HIDE = 0
+		showWindow.Call(hwnd, SW_HIDE)
+	}
+}
 
 // 嵌入托盘图标 -- Ian
 //
@@ -29,6 +43,7 @@ func openBrowser(url string) {
 }
 
 func main() {
+	hideConsole()
 	fmt.Println("RoEzConfig - LarkExcel2Studio 启动中...")
 
 	// 初始化配置 -- Ian
@@ -38,16 +53,17 @@ func main() {
 	}
 	fmt.Println("配置加载成功")
 
-	cfg := configManager.GetConfig()
+	// 默认端口：11451 插件轮询，11452 UI 管理 -- Ian
+	defaultPort := 11451
 
 	// 启动插件轮询服务 -- Ian
-	go startPluginServer(cfg.Port)
+	go startPluginServer(defaultPort)
 
 	// 启动 UI 服务 -- Ian
-	go startUIServer(cfg.Port)
+	go startUIServer(defaultPort)
 
 	// 自动打开浏览器 -- Ian
-	uiURL := fmt.Sprintf("http://localhost:%d", cfg.Port+1)
+	uiURL := fmt.Sprintf("http://localhost:%d", defaultPort+1)
 	openBrowser(uiURL)
 
 	// 启动系统托盘 -- Ian
@@ -70,9 +86,7 @@ func onTrayReady() {
 		for {
 			select {
 			case <-mOpen.ClickedCh:
-				cfg := configManager.GetConfig()
-				uiURL := fmt.Sprintf("http://localhost:%d", cfg.Port+1)
-				openBrowser(uiURL)
+				openBrowser("http://localhost:11452")
 			case <-mQuit.ClickedCh:
 				systray.Quit()
 			}
