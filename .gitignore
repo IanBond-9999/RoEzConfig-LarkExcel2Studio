@@ -1,7 +1,5 @@
-RoEzConfig.exe
 config.json
 ExcelConfig.json
 resource.syso
 *.ico
 versioninfo.json
-*.exe
